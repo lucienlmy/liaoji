@@ -62,7 +62,17 @@ _MAX_STACK_FRAMES: Final[int] = 5
 _SPECIFIC_FAULT_MERGE_WINDOW_SECONDS: Final[float] = 30.0
 _DOMAIN_FAULT_PROTECT_WINDOW_SECONDS: Final[float] = 600.0
 _PROTECTED_FAULT_DOMAINS: Final[frozenset[str]] = frozenset(
-    {"key_acquisition", "import", "sync", "export", "storage_reclaim", "server", "media", "update"}
+    {
+        "key_acquisition",
+        "import",
+        "sync",
+        "export",
+        "storage_reclaim",
+        "server",
+        "media",
+        "update",
+        "contact_directory",
+    }
 )
 
 IGNORED_HTTP_FAULT_CODES: Final[frozenset[str]] = frozenset(

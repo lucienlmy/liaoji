@@ -421,6 +421,19 @@ def _utc_day(timestamp: int) -> str:
     return datetime.fromtimestamp(timestamp, UTC).date().isoformat()
 
 
+_RESOLVED_SENDER_DISPLAY_NAME_SQL = (
+    "CASE "
+    "WHEN m.sender_display_name IS NULL OR m.sender_display_name = '' "
+    "  OR m.sender_display_name = m.sender_uid "
+    "THEN COALESCE("
+    "  NULLIF(NULLIF(cm.display_name, ''), m.sender_uid), "
+    "  NULLIF(NULLIF(ct.display_name, ''), m.sender_uid), "
+    "  m.sender_display_name"
+    ") "
+    "ELSE m.sender_display_name END AS sender_display_name"
+)
+
+
 class ArchiveQueryService:
     """Serve archive reads from short-lived read-only SQLite connections."""
 
@@ -717,8 +730,13 @@ class ArchiveQueryService:
             reply_placeholders = ",".join("?" for _ in reply_ids)
             reply_rows = connection.execute(
                 f"""
-                SELECT id, sender_display_name, content_text, message_type
-                FROM messages WHERE id IN ({reply_placeholders})
+                SELECT m.id, {_RESOLVED_SENDER_DISPLAY_NAME_SQL}, m.content_text, m.message_type
+                FROM messages AS m
+                LEFT JOIN conversation_members AS cm
+                  ON cm.conversation_id = m.conversation_id AND cm.member_uid = m.sender_uid
+                LEFT JOIN contacts AS ct
+                  ON ct.source_account_id = m.source_account_id AND ct.contact_uid = m.sender_uid
+                WHERE m.id IN ({reply_placeholders})
                 """,
                 reply_ids,
             ).fetchall()
@@ -1183,7 +1201,7 @@ class ArchiveQueryService:
             self._require_conversation(connection, account_id, conversation_id)
             rows = connection.execute(
                 f"""
-                SELECT m.id, m.conversation_id, m.sender_uid, m.sender_display_name, m.created_at,
+                SELECT m.id, m.conversation_id, m.sender_uid, {_RESOLVED_SENDER_DISPLAY_NAME_SQL}, m.created_at,
                        m.message_type, m.content_text, m.is_self, m.reply_to_id, m.parse_status,
                        m.app_card_json, m.source_sequence, m.source_local_id,
                        COALESCE(cm.avatar_ref, ct.avatar_ref) AS sender_avatar_ref
@@ -1228,7 +1246,7 @@ class ArchiveQueryService:
             )
             rows = connection.execute(
                 f"""
-                SELECT m.id, m.conversation_id, m.sender_uid, m.sender_display_name, m.created_at,
+                SELECT m.id, m.conversation_id, m.sender_uid, {_RESOLVED_SENDER_DISPLAY_NAME_SQL}, m.created_at,
                        m.message_type, m.content_text, m.is_self, m.reply_to_id, m.parse_status,
                        m.app_card_json, COALESCE(cm.avatar_ref, ct.avatar_ref) AS sender_avatar_ref
                 FROM messages AS m
@@ -1263,8 +1281,8 @@ class ArchiveQueryService:
             self._require_account(connection, account_id)
             self._require_conversation(connection, account_id, conversation_id)
             anchor = connection.execute(
-                """
-                SELECT m.id, m.conversation_id, m.sender_uid, m.sender_display_name, m.created_at,
+                f"""
+                SELECT m.id, m.conversation_id, m.sender_uid, {_RESOLVED_SENDER_DISPLAY_NAME_SQL}, m.created_at,
                        m.message_type, m.content_text, m.is_self, m.reply_to_id, m.parse_status,
                        m.app_card_json, m.source_sequence, m.source_local_id,
                        COALESCE(cm.avatar_ref, ct.avatar_ref) AS sender_avatar_ref
@@ -1287,7 +1305,7 @@ class ArchiveQueryService:
             )
             older = connection.execute(
                 f"""
-                SELECT m.id, m.conversation_id, m.sender_uid, m.sender_display_name, m.created_at,
+                SELECT m.id, m.conversation_id, m.sender_uid, {_RESOLVED_SENDER_DISPLAY_NAME_SQL}, m.created_at,
                        m.message_type, m.content_text, m.is_self, m.reply_to_id, m.parse_status,
                        m.app_card_json, m.source_sequence, m.source_local_id,
                        COALESCE(cm.avatar_ref, ct.avatar_ref) AS sender_avatar_ref
@@ -1305,7 +1323,7 @@ class ArchiveQueryService:
             ).fetchall()
             newer = connection.execute(
                 f"""
-                SELECT m.id, m.conversation_id, m.sender_uid, m.sender_display_name, m.created_at,
+                SELECT m.id, m.conversation_id, m.sender_uid, {_RESOLVED_SENDER_DISPLAY_NAME_SQL}, m.created_at,
                        m.message_type, m.content_text, m.is_self, m.reply_to_id, m.parse_status,
                        m.app_card_json, m.source_sequence, m.source_local_id,
                        COALESCE(cm.avatar_ref, ct.avatar_ref) AS sender_avatar_ref
